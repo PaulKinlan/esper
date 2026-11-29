@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ESPER Photo Analysis Workstation — LAPD Unit 2019. Interactive AI zoom, enhance, outpaint, and voice/command console.">
+  <title>ESPER — LAPD Photo Analysis Workstation</title>
+</head>
+<body>
+  <a href="#viewport-stage" class="skip-link visually-hidden">Skip to analysis viewport</a>
+
+  <div id="app" class="app-shell">
+    <header id="top-bar">
+      <div class="brand">
+        <h1>ESPER</h1>
+        <div class="subtitle">LAPD PHOTO ANALYSIS // UNIT 2019</div>
+      </div>
+
+      <nav class="controls" aria-label="Workstation controls">
+        <button type="button" id="btn-upload" title="Load local photograph">LOAD</button>
+        <button type="button" id="btn-samples" title="Open built-in sample photographs">SAMPLES</button>
+        <button type="button" id="btn-voice" aria-pressed="false" title="Toggle voice control">VOICE</button>
+        <button type="button" id="btn-enhance" disabled title="AI Enhance or Outpaint current view (E)">ENHANCE</button>
+        <button type="button" id="btn-compare" aria-pressed="false" disabled title="Toggle Before/After split comparison (B)">COMPARE</button>
+        <button type="button" id="btn-undo" disabled title="Undo last enhancement (Z)">UNDO</button>
+        <button type="button" id="btn-redo" disabled title="Redo enhancement (Y)">REDO</button>
+        <button type="button" id="btn-reset" disabled title="Reset camera to full frame (R)">RESET</button>
+        <button type="button" id="btn-hardcopy" disabled title="Download current viewport frame">HARD COPY</button>
+        <button type="button" id="btn-motion" aria-pressed="false" title="Toggle reduced motion / CRT scanlines">CRT FX</button>
+        <button type="button" id="btn-contrast" aria-pressed="false" title="Toggle high-contrast phosphor mode">CONTRAST</button>
+        <button type="button" id="btn-help" title="Keyboard shortcuts and commands (?)">?</button>
+        <button type="button" id="btn-logout" class="hidden" title="Lock workstation">LOCK</button>
+      </nav>
+    </header>
+
+    <div class="workspace-shell">
+      <main id="viewport-stage" tabindex="-1">
+        <div id="viewport-container">
+          <canvas id="viewport-canvas" aria-label="ESPER photograph analysis viewport"></canvas>
+
+          <!-- Crisp 10x10 SVG Sector Grid Overlay -->
+          <svg id="sector-grid-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+
+          <!-- Before / After Split Comparison Slider -->
+          <div id="compare-overlay" class="hidden">
+            <div id="compare-divider" aria-hidden="true">
+              <span class="compare-badge left">PREVIOUS</span>
+              <span class="compare-badge right">ENHANCED</span>
+            </div>
+            <label for="compare-range" class="visually-hidden">Before and after split position</label>
+            <input type="range" id="compare-range" min="0" max="100" value="50" aria-label="Before and after comparison split percentage">
+          </div>
+
+          <div id="crosshair" aria-hidden="true">
+            <div class="h-line"></div>
+            <div class="v-line"></div>
+            <div class="corner tl"></div>
+            <div class="corner tr"></div>
+            <div class="corner bl"></div>
+            <div class="corner br"></div>
+          </div>
+
+          <div id="processing" role="status" aria-live="polite">
+            <div class="spinner" aria-hidden="true"></div>
+            <div class="label" id="processing-label">ENHANCING...</div>
+          </div>
+
+          <!-- Upload / Sample Starter Overlay -->
+          <section id="upload-overlay" aria-label="Load photograph or choose a sample">
+            <div class="upload-icon" aria-hidden="true">◎</div>
+            <h2>LOAD PHOTOGRAPH FOR ANALYSIS</h2>
+            <p class="upload-hint">Select a file, drag &amp; drop, paste from clipboard (Ctrl/Cmd+V), or launch a built-in ESPER case file:</p>
+            <div class="upload-actions">
+              <button type="button" id="btn-upload-inner" class="primary-btn">SELECT IMAGE FILE</button>
+              <input type="file" id="file-input" accept="image/*" class="visually-hidden">
+            </div>
+            <div class="sample-grid" id="starter-sample-grid" role="list" aria-label="Sample starter photographs"></div>
+          </section>
+
+          <!-- Voice Overlay -->
+          <div id="voice-overlay" aria-live="polite">
+            <div id="voice-overlay-inner">
+              <div id="voice-waveform" aria-hidden="true">
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+                <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+              </div>
+              <div id="voice-live-transcript">—</div>
+              <div id="voice-state-label">VOICE INACTIVE</div>
+              <div id="mic-selector-row">
+                <label for="mic-select">MIC:</label>
+                <select id="mic-select"><option value="">System Default</option></select>
+                <span id="mic-level">—</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="command-log" aria-label="System telemetry log" aria-live="polite"></div>
+        </div>
+
+        <div id="sr-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+      </main>
+
+      <aside id="history-panel" aria-label="Zoom lineage and AI model configuration">
+        <div class="panel-section">
+          <div class="panel-header">
+            <h2>ZOOM LINEAGE</h2>
+            <button type="button" id="btn-export-strip" class="mini-btn" disabled title="Download contact sheet strip of all steps">STRIP</button>
+          </div>
+          <ol id="history-list" class="history-list" aria-label="Enhancement history steps">
+            <li class="history-empty">NO PHOTOGRAPH LOADED</li>
+          </ol>
+        </div>
+
+        <div class="panel-section model-section">
+          <h2>AI PIPELINE</h2>
+          <div class="field-group">
+            <label for="image-model-select">ENHANCE / OUTPAINT MODEL</label>
+            <select id="image-model-select"></select>
+          </div>
+          <div class="field-group">
+            <label for="interpret-model-select">COMMAND INTERPRETER</label>
+            <select id="interpret-model-select"></select>
+          </div>
+          <div class="sector-keyboard-hint">
+            <span class="hint-key">GRID:</span>
+            <span>Click sector or <kbd>Shift</kbd>+<kbd>Arrows</kbd> + <kbd>Enter</kbd></span>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer id="hud-footer">
+      <form id="command-form" class="command-bar" autocomplete="off">
+        <label for="command-input" class="command-prompt-label">ESPER &gt;</label>
+        <input
+          type="text"
+          id="command-input"
+          placeholder="Type command (e.g. 'enhance B4', 'zoom center', 'track left', 'outpaint', 'hard copy')..."
+          disabled
+        >
+        <button type="submit" id="btn-exec" disabled>EXEC</button>
+        <div class="quick-chips" role="group" aria-label="Quick commands">
+          <button type="button" class="chip-btn" data-cmd="enhance" disabled>ENHANCE</button>
+          <button type="button" class="chip-btn" data-cmd="zoom center" disabled>ZOOM CENTER</button>
+          <button type="button" class="chip-btn" data-cmd="track left" disabled>TRACK LEFT</button>
+          <button type="button" class="chip-btn" data-cmd="outpaint" disabled>OUTPAINT</button>
+          <button type="button" class="chip-btn" data-cmd="hard copy" disabled>HARD COPY</button>
+        </div>
+      </form>
+
+      <div id="hud">
+        <div class="hud-section">
+          <div><div class="hud-label">Zoom</div><div class="hud-value" id="hud-zoom">1.00x</div></div>
+          <div><div class="hud-label">Position</div><div class="hud-value" id="hud-pos">0, 0</div></div>
+          <div><div class="hud-label">Sector</div><div class="hud-value" id="hud-sector">—</div></div>
+          <div><div class="hud-label">Target</div><div class="hud-value" id="hud-target">E-5</div></div>
+          <div><div class="hud-label">Mode</div><div class="hud-value" id="hud-mode">STANDBY</div></div>
+        </div>
+        <div class="hud-section">
+          <div id="voice-indicator">
+            <div id="voice-dot" aria-hidden="true"></div>
+            <span id="voice-status">VOICE OFF</span>
+          </div>
+          <div>
+            <div class="hud-label">Last Command</div>
+            <div class="hud-value hud-transcript" id="hud-transcript">—</div>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Native Modal Dialog: Authentication -->
+  <dialog id="auth-dialog" aria-labelledby="auth-dialog-title">
+    <form id="auth-form" class="dialog-box">
+      <h1 id="auth-dialog-title">ESPER</h1>
+      <div class="login-subtitle">LAPD PHOTO ANALYSIS SYSTEM // UNIT 2019</div>
+      <div class="login-subtitle muted">RESTRICTED ACCESS — AUTHORIZED PERSONNEL ONLY</div>
+      <label for="login-password" class="visually-hidden">Access Code</label>
+      <input
+        type="password"
+        id="login-password"
+        placeholder="ENTER ACCESS CODE"
+        autocomplete="current-password"
+        required
+      >
+      <button type="submit" id="login-submit">AUTHENTICATE</button>
+      <div id="login-error" role="alert" aria-live="assertive"></div>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Sample Case Files -->
+  <dialog id="samples-dialog" aria-labelledby="samples-dialog-title">
+    <div class="dialog-box wide">
+      <div class="dialog-header">
+        <h2 id="samples-dialog-title">ESPER CASE ARCHIVE</h2>
+        <button type="button" id="btn-close-samples" class="mini-btn" aria-label="Close case archive">ESC</button>
+      </div>
+      <p class="dialog-desc">Load a high-detail built-in evidence photograph to test Enhance, Outpaint, and Sector Navigation immediately.</p>
+      <div class="sample-grid" id="modal-sample-grid" role="list"></div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Keyboard Shortcuts & Voice Commands -->
+  <dialog id="help-dialog" aria-labelledby="help-dialog-title">
+    <div class="dialog-box wide">
+      <div class="dialog-header">
+        <h2 id="help-dialog-title">ESPER OPERATOR MANUAL</h2>
+        <button type="button" id="btn-close-help" class="mini-btn" aria-label="Close operator manual">ESC</button>
+      </div>
+      <div class="help-columns">
+        <div>
+          <h3>KEYBOARD CONTROLS</h3>
+          <dl class="shortcut-list">
+            <div><dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>Zoom in / out</dd></div>
+            <div><dt><kbd>Arrows</kbd></dt><dd>Pan viewport</dd></div>
+            <div><dt><kbd>Shift</kbd>+<kbd>Arrows</kbd></dt><dd>Step target sector (A-1 to J-10)</dd></div>
+            <div><dt><kbd>Enter</kbd></dt><dd>Lock &amp; zoom to target sector</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>AI Enhance / Outpaint current view</dd></div>
+            <div><dt><kbd>B</kbd></dt><dd>Toggle Before/After split slider</dd></div>
+            <div><dt><kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Undo / Redo history step</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>Reset camera to full frame</dd></div>
+            <div><dt><kbd>/</kbd></dt><dd>Focus command console</dd></div>
+          </dl>
+        </div>
+        <div>
+          <h3>VOICE &amp; TEXT COMMANDS</h3>
+          <ul class="command-examples">
+            <li><code>enhance B4</code> — Zoom to sector B-4 &amp; resolve detail</li>
+            <li><code>zoom center</code> — Lock onto sector E-5</li>
+            <li><code>track left</code> / <code>pan up 2</code> — Shift frame</li>
+            <li><code>zoom out and expand</code> — Outpaint beyond edges</li>
+            <li><code>compare</code> — Toggle before/after split</li>
+            <li><code>undo</code> / <code>reset</code> — Step history or reset</li>
+            <li><code>give me a hard copy</code> — Download output</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>
